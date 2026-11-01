@@ -364,6 +364,10 @@ function uploadRows(){
   if(P.vals.ap_pwd==='Yes')rows.push({id:'up_pwd',label:'PwD / Disability Certificate',fmt:'PDF',mn:50,mx:300});
   return rows;
 }
+function upMimeOk(file, want){var t=(file.type||'').toLowerCase();if(!t)return true;return want==='pdf'?t==='application/pdf':(t==='image/jpeg'||t==='image/jpg');}
+function upMagic(file, fmt, cb){var want=fmt==='PDF'?'pdf':'jpg';try{var part=file.slice(0,4);if(part.arrayBuffer){part.arrayBuffer().then(function(buf){var b=new Uint8Array(buf);var ok=want==='pdf'?(b.length>=4&&b[0]===37&&b[1]===80&&b[2]===68&&b[3]===70):(b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255);cb(ok);}).catch(function(){cb(upMimeOk(file,want));});return;}}catch(e){}if(typeof FileReader!=='undefined'){try{var rd=new FileReader();rd.onload=function(){var b=new Uint8Array(rd.result);var ok=want==='pdf'?(b.length>=4&&b[0]===37&&b[1]===80&&b[2]===68&&b[3]===70):(b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255);cb(ok);};rd.onerror=function(){cb(upMimeOk(file,want));};rd.readAsArrayBuffer(file.slice(0,4));return;}catch(e){}}cb(upMimeOk(file,want));}
+function upShowTypeErr(msg){var e=document.querySelector('.perr');if(!e){e=document.createElement('p');e.className='perr';var pm=document.querySelector('.pmain');if(pm)pm.appendChild(e);}e.textContent='STOPPED: '+msg;window.scrollTo(0,0);}
+function upFinishUpload(rows){var pending=rows.length,bad=[];rows.forEach(function(r){var inp=document.querySelector('[data-id="'+r.id+'"]');upMagic(inp.files[0],r.fmt,function(ok){if(!ok)bad.push(r.label);if(--pending===0){if(bad.length)upShowTypeErr('Wrong file type: '+bad.join(', ')+'. Photographs, thumb impressions and signatures must be real JPG / JPEG files; marksheets, certificates and address proof must be real PDF files. A file renamed to .jpg or .pdf does not count.');else if(pv('capIn')!==P.cap)upShowTypeErr('CAPTCHA did not match (case sensitive).');else{P.done[10]=true;P.stage='final';renderPortal();window.scrollTo(0,0);}}});});}
 function renderPortal(){
   var h='', msg=P.msg||''; P.msg='';
   if(P.stage==='instr'){
@@ -389,7 +393,7 @@ function renderPortal(){
       body='<p class="note">Ensure a light-coloured background with proper lighting, and 80% face visibility (including ears, without a mask). If your device does not support a webcam, scan the QR code on the right with your mobile / tablet.</p><div style="display:flex;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px;border:1px solid #cbd5e1;padding:14px;text-align:center"><p><b>Live Camera</b></p><div style="background:#111;color:#fff;padding:40px 10px;margin:10px 0">'+(P.liveCap?'[ Captured Live Photograph — Preview ]':'[ Camera preview ]')+'</div><button class="ghost" style="width:auto" id="liveCap">Capture Live Photograph</button></div><div style="border:1px solid #cbd5e1;padding:14px;text-align:center"><p><b>QR Code</b></p><div style="background:#f1f5f9;padding:22px;font-size:2rem">▦▦<br>▦▦</div><p class="note">Scan with mobile (simulated)</p><button class="ghost" style="width:auto" id="liveRef">Refresh Captured Photograph</button><p class="note">'+(P.liveRef?'Refreshed ✓':'Not refreshed yet')+'</p></div></div>';
     } else if(P.app===9){
       var rows=uploadRows();
-      body='<p class="note">Please upload the scanned documents as per the specifications mentioned in the table below.</p><table class="ptable"><tr><th>S.No.</th><th>Required Document</th><th>Document Specifications</th><th>Upload</th><th>View</th></tr>'+rows.map(function(r,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(r.label)+'</td><td>'+esc(r.fmt)+'<br>Min: '+r.mn+' KB, Max: '+r.mx+' KB</td><td><input type="file" class="upf" data-id="'+r.id+'" data-min="'+r.mn+'" data-max="'+r.mx+'"></td><td><span id="view_'+r.id+'">—</span></td></tr>';}).join('')+'</table><p class="note">Signature: full signature in running handwriting, black ink, white paper. Thumb impression: blue ink, white paper.</p>';
+      body='<p class="note">Please upload the scanned documents as per the specifications mentioned in the table below.</p><table class="ptable"><tr><th>S.No.</th><th>Required Document</th><th>Document Specifications</th><th>Upload</th><th>View</th></tr>'+rows.map(function(r,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(r.label)+'</td><td>'+esc(r.fmt)+'<br>Min: '+r.mn+' KB, Max: '+r.mx+' KB</td><td><input type="file" class="upf" data-id="'+r.id+'" data-min="'+r.mn+'" data-max="'+r.mx+'" accept="'+(r.fmt==='PDF'?'application/pdf,.pdf':'image/jpeg,.jpg,.jpeg')+'"></td><td><span id="view_'+r.id+'">—</span></td></tr>';}).join('')+'</table><p class="note">Signature: full signature in running handwriting, black ink, white paper. Thumb impression: blue ink, white paper.</p><p class="note">File type is checked from the file itself, not just its name: photographs, thumb impressions and signatures must be real JPG / JPEG files, and marksheets, certificates and address proof must be real PDF files.</p>';
     } else {
       body=fieldsHTML(st.fields);
       if(P.app===0)body+='<div class="notebox">Refer to Chapter 11 of the Information Bulletin for specific instructions on the required Dress Code.</div>';
@@ -414,7 +418,7 @@ function renderPortal(){
   // conditional visibility + live bindings
   if(P.stage==='app'){
     APP[P.app].fields.forEach(function(f){if(f.showIf){var par=$(f.showIf[0]);if(par)par.onchange=function(){saveFields(APP[P.app].fields);renderPortal();};}});
-    document.querySelectorAll(".upf").forEach(function(inp){inp.onchange=function(){var f=inp.files[0];if(f)$("view_"+inp.dataset.id).textContent=f.name+' ('+Math.round(f.size/1024)+' KB)';};});
+    document.querySelectorAll(".upf").forEach(function(inp){inp.onchange=function(){var f=inp.files[0];if(!f)return;var row=uploadRows().filter(function(r){return r.id===inp.dataset.id;})[0];$("view_"+inp.dataset.id).textContent=f.name+' ('+Math.round(f.size/1024)+' KB)';if(row)upMagic(f,row.fmt,function(ok){if(!ok)$("view_"+inp.dataset.id).textContent+=' — Wrong file type';});};});
     if($("liveCap"))$("liveCap").onclick=function(){P.liveCap=true;renderPortal();};
     if($("liveRef"))$("liveRef").onclick=function(){if(!P.liveCap){P.msg='Capture the live photograph first.';renderPortal();return;}P.liveRef=true;renderPortal();};
   }
@@ -459,7 +463,7 @@ function nextStage(){
       rows.forEach(function(r){var inp=document.querySelector('[data-id="'+r.id+'"]');if(!inp||!inp.files[0])miss.push(r.label);else{var kb=Math.round(inp.files[0].size/1024);if(kb<r.mn||kb>r.mx)bad=true;}});
       if(miss.length)m='Upload required: '+miss.join(', ')+'.';
       else if(bad)m='One upload is outside its bulletin size range.';
-      else if(pv('capIn')!==P.cap)m='CAPTCHA did not match (case sensitive).';
+      else{upFinishUpload(rows);return;}
     } else {
       saveFields(st.fields);
       if(!m)m=checkFields(st.fields);
